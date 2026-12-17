@@ -4,7 +4,8 @@ import { networkInterfaces } from 'node:os'
 import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { catalog,clamp } from './src/state.js'
-const html=readFileSync(new URL('./dist/index.html',import.meta.url))
+const html=readFileSync(new URL('./index.html',import.meta.url),'utf8')
+ .replace('<html lang="zh-CN">','<html lang="zh-CN" data-cabin-server="true">')
 const port=Number(process.env.PORT)||4173,lan=process.argv.includes('--lan')
 const addresses=Object.values(networkInterfaces()).flat().filter(v=>v.family==='IPv4'&&!v.internal).map(v=>v.address)
 const rooms=new Map(),key=()=>randomBytes(18).toString('hex')

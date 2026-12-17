@@ -153,8 +153,8 @@ async function edit(){
 }
 function invite(){
  if(!link){
- const file=location.protocol==='file:'
- pop('邀请好友',file?'<p>当前是离线文件。要让好友加入，请从项目目录启动「局域网联机.cmd」，在打开的网页里开启邀请。</p><p>本地文件与服务地址的存档独立。用启动程序创建的小屋可在下次启动时继续布置。</p>'+btn('close','知道了','good full'):
+ const standalone=!document.documentElement.dataset.cabinServer
+ pop('邀请好友',standalone?'<p>你正在使用静态版，可以布置小屋、制作圣诞树和导出作品。邀请好友需要启动联机服务。</p><p>下载项目后，在电脑上运行「局域网联机.cmd」，从打开的网页邀请同一网络的朋友。静态版与本地服务使用各自的浏览器存档。</p>'+btn('close','知道了','good full'):
  '<p>把当前小屋开放给最多 3 位好友。邀请链接持有者能看到摆设、照片和留言。仓库与本地电影不会共享。</p><p>开启后，内容通过本地服务传输。请在可信网络使用，保持屋主页面打开。</p>'+full('open','开启邀请','Users'));return
  }
  const url='http://'+link.linkHost+'/#visit='+link.code
@@ -436,7 +436,7 @@ async function start(){
  try{db=await loadDB();data=await read(db);if(!location.hash.startsWith('#visit='))save()}catch{data=initial();notice('无法访问本地存储，本次关闭后内容将丢失',7000)}
  ui=sceneUI(world,sceneAct)
  local();clock();setInterval(clock,250)
- if(location.hash.startsWith('#visit=')){joining=location.hash.slice(7);profile(true)}
+ if(location.hash.startsWith('#visit=')&&document.documentElement.dataset.cabinServer){joining=location.hash.slice(7);profile(true)}
 }
 start().catch(e=>{console.error(e);notice('启动失败，请用启用了硬件加速的新版 Edge 或 Chrome 打开。'+e.message,60000)})
 
