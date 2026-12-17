@@ -1,0 +1,21 @@
+{
+  "name": "snowy-cabin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.mjs",
+    "lan": "node server.mjs --lan",
+    "test": "npm run build && node --test",
+    "format": "prettier --write --single-quote --no-semi --print-width 105 src/ server.mjs build.mjs test/ package.json"
+  },
+  "dependencies": {
+    "lucide": "0.544.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "prettier": "3.5.3"
+  }
+}
