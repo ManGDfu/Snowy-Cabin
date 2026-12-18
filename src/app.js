@@ -1,7 +1,8 @@
 import {House,ChevronDown,Music2,Settings,UserRoundPlus,Snowflake,Plus,Minus,Scan,TreePine,Camera,PawPrint,Armchair,Image,Warehouse,Gift,X,Check,Tv,Flame,Lamp,ArrowLeft,RotateCw,RotateCcw,Download,Clapperboard,Users,Mail,Images,PenTool,Star,Move,PackageOpen,Heart,VolumeX,Maximize,Lightbulb,Copy,Video} from 'lucide'
 import {sceneUI} from './scene.js'
 import {animals,catalog,uid,clamp,cabin,initial,loadDB,read,write} from './state.js'
-import {choose,readImage,small,compress,portrait,accessoryNames,download,record} from './media.js'
+import {choose,readImage,small,compress,download,record} from './media.js'
+import {editorHTML,mountEditor} from './portrait.js'
 import {stickers} from './pine.js'
 const icons={House,ChevronDown,Music2,Settings,UserRoundPlus,Snowflake,Plus,Minus,Scan,TreePine,Camera,PawPrint,Armchair,Image,Warehouse,Gift,X,Check,Tv,Flame,Lamp,ArrowLeft,RotateCw,RotateCcw,Download,Clapperboard,Users,Mail,Images,PenTool,Star,Move,PackageOpen,Heart,VolumeX,Maximize,Lightbulb,Copy,Video}
 const $=s=>document.querySelector(s),modal=$('#modal'),panel=$('#panel'),toast=$('#toast'),world=$('#world')
@@ -19,7 +20,7 @@ const animalsUI=['🐰','🐱','🐻','🐶','🐧','🦊']
 const thumb=k=>'<img width="70" height="70" alt="" src="'+ui.thumbnail(k)+'">'
 const glyph=k=>thumb(k)
 const dock=[['decor','布置','Armchair'],['self','形象','PawPrint'],['tree','圣诞树','TreePine'],['work','制造局','Gift'],['light','留盏灯','Lamp'],['storage','仓库','Warehouse'],['export','拍摄','Camera']]
-let db,data,ui,room,person,people,link=null,draft=null,selection='',videoURL='',toastTimer,recording,studio,pending=false,partyTime=0,lastParty=0,music,muted=true,view='',editing=false,profileChoice,joining='',assetUrl=''
+let db,data,ui,room,person,people,link=null,draft=null,selection='',videoURL='',toastTimer,recording,pending=false,partyTime=0,lastParty=0,music,muted=true,view='',editing=false,profileChoice,joining='',assetUrl=''
 const guest=()=>!!link&&person.id!==room.owner
 const save=()=>db&&write(db,data,()=>notice('保存失败，请检查设备存储空间'))
 function notice(text,ms=2700){
@@ -171,18 +172,12 @@ function photos(){
 }
 function work(){
  hide()
- pop('圣诞制造局',list('portrait','圣诞头像工坊','导入朋友或宠物照片，加帽子、鹿角和围巾','PenTool')+list('pine:1','万物皆可圣诞树','让表情包和照片一起跳舞','Gift')+list('pine:2','回忆照片树','让相册里的照片围着星星旋转','Images')+list('pine:0','自由装饰圣诞树','选配色，挂上自己的小装饰','TreePine'))
+ pop('圣诞制造局',list('portrait','圣诞头像工坊','导入朋友或宠物照片，试戴帽子、围巾和领结','PenTool')+list('pine:1','万物皆可圣诞树','让表情包和照片一起跳舞','Gift')+list('pine:2','回忆照片树','让相册里的照片围着星星旋转','Images')+list('pine:0','自由装饰圣诞树','选配色，挂上自己的小装饰','TreePine'))
 }
 function editor(img){
- pop('圣诞头像工坊','<div class="editor"><div><canvas width="1024" height="1024" id="avatar"></canvas><p>拖动图片调整当前图层的位置。选择「底图」可移动原图。</p></div><div>'+grid(accessoryNames,(n,i)=>btn('acc:'+i,n,'soft'))+'<label>当前图层</label><select id="layers"></select><label>缩放</label><input type="range" id="scale" min=".15" max="3" step=".01"><label>旋转</label><input type="range" id="rotate" min="-180" max="180">'+btn('erase','移除当前配饰','soft full')+'</div></div>'+row(full('portraitPNG','保存头像','Download'),btn('wallAvatar','挂上照片墙','good full'),btn('treeAvatar','做成圣诞树','soft full')),'photoedit')
- studio=portrait($('#avatar'),img);layers()
+ pop('圣诞头像工坊',editorHTML()+row(full('portraitPNG','保存头像','Download'),btn('wallAvatar','挂上照片墙','good full'),btn('treeAvatar','做成圣诞树','soft full')),'photoedit')
+ mountEditor(modal,img,notice)
 }
-function layers(){
- const a=studio.active()
- $('#layers').innerHTML=['底图',...studio.parts.map((p,i)=>accessoryNames[p.type]+' '+(i+1))].map((n,i)=>'<option value="'+(i-1)+'">'+n+'</option>').join('')
- $('#layers').value=studio.parts.indexOf(a);$('#scale').value=a.s;$('#rotate').value=a.r
-}
-
 let mark=0
 function pine(mode,src){
  hide()
@@ -361,8 +356,6 @@ async function action(id,target){
  case 'hang':await add('light',{color:modal.querySelector('.chosen').dataset.color,note:$('#note').value.trim()||'圣诞快乐，平安顺遂！'});break
  case 'portrait':{
  const [f]=await choose();if(f)editor(await readImage(f));break}
- case 'acc':studio.add(n);layers();break
- case 'erase':studio.remove();layers();break
  case 'portraitPNG':download($('#avatar').toDataURL(),'圣诞头像.png');break
  case 'wallAvatar':await add('photo',{src:compress($('#avatar'))});break
  case 'treeAvatar':pine(1,compress($('#avatar')));break
@@ -420,8 +413,6 @@ modal.oncancel=e=>{e.preventDefault();dismiss()}
 document.addEventListener('input',e=>{
  const {id,value}=e.target,v=Number(value)
  if(id==='size'||id==='height'){editing=true;findItem(selection)[id==='size'?'s':'y']=v;draw()}
- if(id==='layers'){studio.select(v);layers()}
- if(id==='scale'||id==='rotate'){studio.active()[id==='scale'?'s':'r']=v;studio.draw()}
 })
 document.addEventListener('change',e=>{if(['size','height'].includes(e.target.id))edit().catch(e=>notice(e.message))})
 document.onkeydown=e=>{
