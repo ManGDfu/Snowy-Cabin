@@ -120,3 +120,135 @@ blockquote{margin:1em 0;border-left:4px solid #d8ab72;padding-left:14px}
 #log article audio{min-height:40px}
 #modal.photoedit{max-height:96dvh}
 @media(max-width:650px){#chat{top:110px;min-width:56px;padding:7px}#modal #library{max-height:113px}}
+
+/* Floating placement controls and compact touch layout */
+#layoutHud,#landscape{display:none}
+.arranging #layoutHud{display:block}
+.arranging :is(header,nav,#stick,#spots,#help,#chat,#gather,#bubbles,#landscape,aside button[data-do=outside]){display:none!important}
+.layoutTop,#shelf,#floatTools,#adjustItem,#landscape{position:absolute;pointer-events:auto}
+.layoutTop{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));display:flex;align-items:center;border-radius:24px;padding:2px}
+.layoutTop button{padding:7px 12px;min-height:36px}
+#shelf{right:0;top:42%;border-radius:18px 0 0 18px;flex-direction:column;writing-mode:vertical-rl;padding:14px 9px;letter-spacing:3px}
+#floatTools{display:flex;gap:6px;translate:-50% 0}
+#floatTools button{width:39px;height:39px;min-height:0;border-radius:50%;padding:0;background:#fff9ea;color:#755034;box-shadow:0 2px 8px #341c1544}
+#floatTools svg{stroke-width:2.8}
+#floatTools button[data-do=confirmPlace]{color:#227447;background:#ebffe8}
+#floatTools button[data-do=cancelPlace]{color:#c74c32}
+#adjustItem{bottom:16px;left:50%;translate:-50%;padding:12px 16px;width:min(82vw,350px);border-radius:20px}
+#adjustItem label{display:flex;gap:10px;align-items:center;white-space:nowrap}
+#adjustItem input{min-width:0;margin:0}
+#adjustItem .row{color:#482b1a}
+.arranging #panel{top:18px;right:16px;bottom:auto;max-height:calc(100dvh - 36px);width:min(345px,92vw)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:3px 0 14px}
+.tabs .chip{flex:1 0 auto}
+#panel,dialog,#modal.photoedit{--pad:18px;padding:0 var(--pad) var(--pad);scroll-padding-top:64px}
+#panel>.head,dialog>.head{position:sticky;top:0;z-index:8;background:var(--paper);padding:14px var(--pad) 12px;margin:0 calc(-1 * var(--pad)) 14px;flex-wrap:nowrap;box-shadow:0 1px #61321d1c}
+dialog.film>.head{background:#251d1a}
+.head h2{min-width:0;overflow-wrap:anywhere}
+.head .round{flex:none}
+.row+.grid,.grid+.row,.row+.row,.row+.list,.grid+.grid{margin-top:12px}
+#modal .artboard .partX{position:absolute;z-index:1;translate:-50% -50%;background:#b4362b;color:white;border-radius:50%;height:27px;width:27px;min-height:0;padding:0;font:600 20px/1 system-ui;box-shadow:0 0 0 2px #fff}
+#modal .workspace{top:62px}
+#cut{touch-action:none}
+#modal .cropArea .row>*{white-space:nowrap}
+#landscape{left:max(10px,env(safe-area-inset-left));top:60px;border-radius:20px;min-height:30px;padding:5px 9px;font-size:11px}
+@media(max-width:740px),(pointer:coarse),(max-height:560px){
+ :root{font-size:13px}
+ #landscape{display:flex}
+ #landscape svg{width:14px;height:14px}
+ #hud header{top:max(8px,env(safe-area-inset-top));left:max(9px,env(safe-area-inset-left));right:max(9px,env(safe-area-inset-right))}
+ #hud .cabin{padding:6px 9px;border-radius:14px;gap:5px}
+ #hud .cabin b{font-size:14px;letter-spacing:1px}
+ #hud .cabin small{font-size:8px;letter-spacing:1px}
+ #hud .cabin svg:first-child{width:18px}
+ #hud .actions .round{width:32px;height:32px;min-height:32px}
+ #hud .actions button{padding:5px;font-size:11px;min-height:32px;gap:4px}
+ #hud #invite{padding-inline:10px}
+ #hud .timer{font-size:11px;min-height:28px;padding:4px 9px;gap:4px;top:50px}
+ #hud svg{width:16px;height:16px}
+ #hud #dock{width:min(95vw,490px);bottom:max(7px,env(safe-area-inset-bottom));padding:4px;border-radius:18px}
+ #hud nav button{min-width:0;flex:1;font-size:10.5px;letter-spacing:0;padding:5px 1px;gap:3px}
+ #hud #stick{width:83px;height:83px;bottom:84px;left:max(16px,env(safe-area-inset-left))}
+ #stick i{width:32px;height:32px}
+ #hud aside{bottom:78px;padding:2px}
+ #hud aside button{min-height:31px;width:31px;height:31px}
+ #help{display:none}
+ #hud .tag,#hud .dot{font-size:10px;min-height:23px;padding:3px 7px}
+ #hud .tag svg{display:none}
+ #chat{top:96px}
+ button,.primary,.soft,.chip,.list{min-height:32px;padding:6px 9px;font-size:12px;border-radius:11px;gap:5px}
+ button svg{width:16px;height:16px}
+ #panel,dialog,#modal.photoedit{--pad:12px;border-radius:17px;scroll-padding-top:49px}
+ dialog,#modal.photoedit{max-height:93dvh}
+ #modal:not(.film):not(.photoedit):not(.cropDialog){width:min(93vw,405px)}
+ #panel>.head,dialog>.head{padding-block:9px;margin-bottom:10px}
+ .head h2,#modal .head h2{font-size:17px}
+ .head .round{width:29px;height:29px;min-height:0}
+ h3{font-size:14px;margin:12px 0 7px}
+ #panel p,#modal p{font-size:12px;margin:8px 0}
+ #panel{bottom:69px;max-height:44dvh}
+ .arranging #panel{width:min(94vw,334px);max-height:56dvh;top:auto;right:3%;bottom:max(10px,env(safe-area-inset-bottom))}
+ .arranging #floatTools button{width:34px;height:34px}
+ .arranging .layoutTop button{font-size:12px;min-height:31px;padding:4px 10px}
+ .tabs{gap:4px;margin-bottom:10px}
+ .tabs .chip{font-size:11px;min-width:0;padding:5px 6px}
+ .grid{gap:7px}
+ .grid .tile{padding:7px 2px;gap:2px;font-size:11px}
+ .tile img,#panel .tile img{width:46px;height:46px}
+ input:not([type=range]),select,textarea{padding:8px;font-size:13px}
+ label,.controlrow strong{font-size:12px}
+ #modal .workspace{top:47px;padding:2px 0}
+ #modal .artboard{width:min(100%,29dvh)}
+ #modal .workspace .chips{gap:3px;margin:4px 0}
+ #modal .workspace .chips button{padding:3px 6px;min-height:27px;font-size:11px}
+ #modal #tint{height:26px;width:29px}
+ #modal #library{max-height:101px}
+ #modal #library img{height:32px}
+ #modal #palette button{width:22px;height:22px}
+ #modal .controlrow button,#modal #layerList button{font-size:11px;min-height:29px;padding:4px 6px}
+ #modal #cut{width:min(100%,39dvh)}
+ #modal .row button{font-size:12px;padding:6px 4px}
+ .film .countScreen{height:42dvh}
+ #toast{font-size:12px;bottom:78px}
+}
+@media(orientation:landscape) and (max-height:600px){
+ #hud .timer{top:3px}
+ #hud nav button{flex-direction:row;min-height:28px}
+ #hud #stick{bottom:53px}
+ #hud aside{bottom:54px;right:max(9px,env(safe-area-inset-right))}
+ #panel,.arranging #panel{width:min(37vw,309px);right:max(10px,env(safe-area-inset-right));top:54px;bottom:auto;max-height:calc(100dvh - 108px)}
+ .arranging #panel{top:8px;max-height:calc(100dvh - 16px)}
+ body:has(#panel:not([hidden])) aside{display:none}
+ #modal.photoedit,#modal.cropDialog{width:min(94vw,820px)}
+ #modal .workarea,#modal .cropArea{display:grid;grid-template-columns:minmax(0,.89fr) minmax(0,1.11fr);align-items:start;gap:15px}
+ #modal .workspace{position:sticky}
+ #modal .artboard{width:min(100%,calc(92dvh - 116px))}
+ #modal #cut{width:min(100%,calc(90dvh - 64px));margin:auto}
+ #modal .inspector{min-width:0}
+ #modal #library{max-height:88px}
+ #adjustItem{left:10px;translate:none;bottom:12px;width:215px}
+ #modal.film{width:81vw}
+ .countScreen strong{font-size:8dvh;margin:8px 0}
+ .countScreen b{font-size:5dvh}
+ #log{max-height:25vh}
+}
+
+#shelf{display:flex;flex-direction:row;align-items:center;gap:6px;top:28%;right:0;z-index:3}
+.arranging #hud aside{bottom:12px}
+.arranging #hud #shelf{font-size:13px;line-height:1.25;min-height:75px}
+.arranging:has(#panel:not([hidden])) #floatTools{visibility:hidden}
+.arranging #hud #adjustItem{z-index:2}
+.arranging #hud .layoutTop{z-index:4}
+.arranging #hud #floatTools{z-index:1}
+.arranging #hud:has(#floatTools:not([hidden])) .layoutTop button:not(:first-child){display:none}
+@media(orientation:landscape) and (max-height:600px){
+ .arranging #hud #shelf{top:12px;right:max(0px,env(safe-area-inset-right))}
+ .arranging #hud aside{bottom:12px}
+ #modal.photoedit .artboard{margin-inline:auto}
+}
+@media(max-height:355px) and (orientation:landscape){#hud .timer{display:none}#hud .actions button{min-height:29px}}
+
+@media(orientation:landscape) and (max-height:600px){
+ body:has(#panel:not([hidden])) #hud .timer{display:none}
+}
+@media(max-width:365px){#hud #landscape{padding:4px 6px}#hud .timer{left:55%}}

@@ -1,4 +1,4 @@
-import { cutout } from './cutout.js'
+import { crop } from './crop.js'
 import { calling, relay, stopVoice, startCall, voiceNote, endNote, volume, mute } from './voice.js'
 import {
   themes,
@@ -179,7 +179,6 @@ let db,
   music,
   muted = true,
   view = '',
-  editing = false,
   profileChoice,
   joining = '',
   assetUrl = ''
@@ -194,6 +193,13 @@ function notice(text, ms = 2700) {
 }
 function draw() {
   arrange(room.items)
+  if (placement) {
+    const items = room.items.map((i) => (i.id === selection ? placement.item : { ...i }))
+    if (placement.mode === 'add') items.push(placement.item)
+    arrange(items)
+    ui.update({ ...room, items }, people, person.id)
+    return
+  }
   ui.update(draft ? { ...room, tree: draft } : room, people, person.id)
 }
 function spots() {
@@ -329,7 +335,11 @@ function hide() {
   )
     ui.home()
   stopMic()
-  editing = false
+  if (layoutOpen) {
+    layoutOpen = false
+    document.body.classList.remove('arranging')
+    resetPlacement()
+  }
   panel.hidden = true
   panel.innerHTML = ''
   view = ''
@@ -352,6 +362,7 @@ function pop(title, html, cls = '') {
   modal.className = cls
   modal.innerHTML = head(title) + html
   modal.showModal()
+  modal.scrollTop = 0
 }
 function side(key, title, html) {
   if (view === 'chat' && key !== 'chat' && voiceBusy) {
@@ -361,7 +372,9 @@ function side(key, title, html) {
   dismiss()
   view = key
   panel.hidden = false
-  panel.innerHTML = head(title) + html
+  panel.innerHTML = head(title, layoutOpen ? 'fold' : 'close') + html
+  panel.scrollTop = 0
+  if (layoutOpen) panel.querySelector('.head button').setAttribute('aria-label', '收起仓库')
   $('#spots').hidden = true
   document
     .querySelectorAll('nav button')
@@ -375,86 +388,152 @@ function requireOffline() {
 }
 const active = () => room.items.filter((i) => !i.stored)
 const findItem = (id) => room.items.find((i) => i.id === id)
-function selectItem(id) {
+
+let layoutOpen = false,
+  placement = null,
+  category = 0,
+  committing = false
+const categories = ['全部', '家具', '摆件', '餐点', '已摆放', '已收起']
+const groups = [
+  [],
+  ['chair', 'stool', 'table', 'desk', 'lamp'],
+  ['gifts', 'plush', 'plant', 'books', 'snowman', 'candle'],
+  ['cookie', 'cup', 'cake'],
+]
+function enterLayout() {
+  if (layoutOpen) return
+  dismiss()
   hide()
-  const i = findItem(id)
-  if (!i) return
-  const can = !link || person.id === i.by,
-    fixed = i.kind === 'photo'
-  selection = id
-  ui.select(can && !fixed ? id : null)
-  side(
-    'decor',
-    catalog[i.kind],
-    '<p>' +
-      esc(i.author) +
-      ' 放在这里的' +
-      (i.note ? ' · ' + esc(i.note) : '') +
-      '</p>' +
-      (i.src ? '<img class="preview" src="' + i.src + '">' : '') +
-      (can
-        ? (!fixed
-            ? '<p>拖动选中的物件，或轻点地面重新摆放。</p>' +
-              row(
-                btn('turn:-1', '左转', 'soft', 'RotateCcw'),
-                btn('turn:1', '右转', 'soft', 'RotateCw'),
-              ) +
-              '<label>大小</label><input aria-label="大小" type="range" id="size" min="0.35" max="2" step="0.05" value="' +
-              i.s +
-              '">' +
-              '<label>高度</label><input aria-label="高度" type="range" id="height" min="0" max="6" step="0.05" value="' +
-              (i.y || 0) +
-              '">'
-            : '') +
-          (!link
-            ? row(btn('duplicate', '复制'), btn('erase:' + id, '删除'), btn('backStep', '撤销'))
-            : '') +
-          row(
-            guest() ? '' : btn('store', '收纳', 'soft', 'Warehouse'),
-            btn('close', '摆好了', 'good', 'Check'),
-          )
-        : '<p>联机时仅作者本人可以调整。屋主可在结束联机后收纳。</p>') +
-      btn('decor', '继续布置', 'soft full', 'Armchair'),
-  )
+  stand()
+  ui.home()
+  keys.clear()
+  route = []
+  arrive = null
+  document.body.classList.add('arranging')
+  layoutOpen = true
+  view = 'decor'
+  category = 0
+}
+function fold() {
+  panel.hidden = true
+  view = 'decor'
+  $('#spots').hidden = true
+  $('#shelf').hidden = false
+}
+function resetPlacement() {
+  placement = null
+  selection = ''
+  ui.select(null)
+  ui.valid(true)
+  $('#floatTools').hidden = true
+  $('#floatTools').removeAttribute('data-spot')
+  $('#adjustItem').hidden = true
+  draw()
 }
 function decor() {
-  hide()
+  enterLayout()
+  $('#shelf').hidden = true
+  $('#adjustItem').hidden = true
+  const group = category === 0 ? groups.flat() : groups[category]
+  const rows = group
+    ? grid(group, (k) => tile('add:' + k, glyph(k), catalog[k]))
+    : room.items
+        .filter((i) => !!i.stored === (category === 5))
+        .map(
+          (i) =>
+            list(
+              (i.stored ? 'restore:' : 'item:') + i.id,
+              catalog[i.kind],
+              esc(i.author),
+              i.stored ? 'PackageOpen' : 'Move',
+            ) + (i.stored && !link ? btn('erase:' + i.id, '删除') : ''),
+        )
+        .join('') || '<p>这里暂时没有物品</p>'
   side(
     'decor',
-    '布置小屋',
-    row(btn('themeRoom', '墙纸与地板'), btn('backStep', '撤销'), btn('redoStep', '重做')) +
-      grid(
-        Object.keys(catalog).filter((k) => !['photo', 'light'].includes(k)),
-        (k) => tile('add:' + k, glyph(k), catalog[k]),
-      ) +
-      btn('photo', '我的照片墙', 'soft full', 'Image') +
-      btn('storage', '已收起', 'soft full', 'Warehouse') +
-      '<h3>已摆放 · ' +
-      active().length +
-      '</h3>' +
-      active()
-        .map((i) => list('item:' + i.id, catalog[i.kind], esc(i.author), 'Move'))
-        .join(''),
+    '物品仓库',
+    '<div class="tabs">' +
+      categories
+        .map((c, j) =>
+          guest() && j === 5 ? '' : btn('section:' + j, c, 'chip ' + (category === j ? 'chosen' : '')),
+        )
+        .join('') +
+      '</div>' +
+      rows +
+      (!guest() ? btn('themeRoom', '墙纸与地板', 'soft full') : ''),
   )
 }
-function storage() {
-  hide()
-  const items = room.items.filter((i) => i.stored)
-  side(
-    'storage',
-    '已收起',
-    guest()
-      ? '<p>仓库由屋主管理。联机时你可以布置自己的物品。</p>'
-      : '<p>收起的物品保留作者和内容，点击即可重新摆放。</p>' +
-          (items
-            .map(
-              (i) =>
-                list('restore:' + i.id, catalog[i.kind], esc(i.author) + ' · 放回小屋', 'PackageOpen') +
-                (!link ? btn('erase:' + i.id, '删除') : ''),
-            )
-            .join('') || '<p>还没有收纳物品。点选屋内摆件即可收纳。</p>') +
-          btn('decor', '挑选新摆件', 'good full'),
-  )
+function selectItem(id, item = findItem(id), mode = 'edit') {
+  if (!item || committing) return
+  if (link && item.by !== person.id) return notice('联机时仅能调整自己的物品')
+  if (placement) {
+    fold()
+    return notice('请先确认或取消当前摆放')
+  }
+  enterLayout()
+  fold()
+  const fixed = item.kind === 'photo'
+  placement = { item: { ...item, stored: false }, mode }
+  selection = id
+  ui.select(fixed ? null : id)
+  const tools = $('#floatTools')
+  const control = (action, label, ic) =>
+    '<button data-do="' +
+    action +
+    '" aria-label="' +
+    label +
+    '" title="' +
+    label +
+    '">' +
+    icon(ic) +
+    '</button>'
+  tools.innerHTML =
+    control('confirmPlace', '确认摆放', 'Check') +
+    (fixed ? '' : control('turn:-1', '左旋转', 'RotateCcw') + control('turn:1', '右旋转', 'RotateCw')) +
+    control('cancelPlace', '取消摆放', 'X') +
+    control('adjustPlace', '更多操作', 'Settings')
+  tools.dataset.spot = id
+  tools.hidden = false
+  ui.valid(true)
+  $('#adjustItem').innerHTML =
+    '<b>' +
+    catalog[item.kind] +
+    '</b>' +
+    (!fixed
+      ? '<label>大小<input aria-label="大小" type="range" id="size" min=".35" max="2" step=".05" value="' +
+        item.s +
+        '"></label><label>高度<input aria-label="高度" type="range" id="height" min="0" max="6" step=".05" value="' +
+        (item.y || 0) +
+        '"></label>'
+      : '') +
+    (mode === 'edit'
+      ? row(
+          !guest() ? btn('store', '收起') : '',
+          !link ? btn('duplicate', '复制') + btn('erase:' + id, '删除') : '',
+        )
+      : '')
+  draw()
+}
+async function commitPlacement() {
+  if (!placement || committing) return
+  const { item, mode } = placement
+  if (mode === 'edit' && !findItem(item.id)) return notice('物品已移除，请取消')
+  committing = true
+  try {
+    if (link) await sync(mode === 'edit' ? 'edit' : 'add', { item })
+    else {
+      checkpoint()
+      if (mode === 'add') room.items.push(item)
+      else Object.assign(findItem(item.id), item)
+      arrange(room.items)
+      save()
+    }
+    resetPlacement()
+    refresh()
+    fold()
+  } finally {
+    committing = false
+  }
 }
 function profile(join = false) {
   profileChoice = person.animal
@@ -571,7 +650,7 @@ function sync(cmd = 'poll', extra = {}) {
   return task
 }
 setInterval(async () => {
-  if (!link || pending || editing) return
+  if (!link || pending || committing) return
   pending = true
   try {
     await sync()
@@ -597,7 +676,6 @@ async function add(kind, fields = {}) {
     kind,
     ...fields,
   }
-  checkpoint()
   if (kind === 'light') hang(item, room.items.filter((i) => i.kind === 'light').length)
   else if (kind !== 'photo' && !item.parent) {
     let found = false
@@ -616,6 +694,12 @@ async function add(kind, fields = {}) {
   }
   if (kind === 'photo' && active().filter((i) => i.kind === 'photo').length >= 8)
     throw Error('照片墙已满，请先收纳旧照片')
+  if (kind !== 'photo') {
+    selectItem(item.id, item, 'add')
+    if (kind === 'light') ui.focus(item.id, [item.x, item.y, item.z], 4)
+    return
+  }
+  checkpoint()
   if (link) await sync('add', { item })
   else {
     room.items.push(item)
@@ -623,20 +707,8 @@ async function add(kind, fields = {}) {
     refresh()
   }
   close()
-  if (kind === 'photo') {
-    notice('照片已挂上墙')
-    ui.home()
-  } else {
-    selectItem(item.id)
-    if (kind === 'light') ui.focus(item.id, [item.x, item.y, item.z], 4)
-  }
-}
-async function edit() {
-  editing = false
-  let i = findItem(selection)
-  if (!i) return
-  if (link) await sync('edit', { item: i })
-  else save()
+  notice('照片已挂上墙')
+  ui.home()
 }
 function invite() {
   if (!link) {
@@ -770,7 +842,7 @@ function pine(mode, src) {
     draft.photos = []
   }
   if (src) draft.photos = [src]
-  ui.closeup([-2.5, 2.41, -4.3])
+  ui.closeup([-2.5, 2.72, -4.3])
   treePanel()
 }
 function treePanel() {
@@ -805,7 +877,8 @@ function treePanel() {
           .join('') +
         '</div>'
       : '') +
-    btn('scan', '扫描头像 / 抠图', 'soft full', 'PawPrint') +
+    btn('scan', '形状裁剪', 'soft full', 'PawPrint') +
+    (m === 2 && t.photos.length ? btn('popPhoto', '移除最后一张', 'soft full') : '') +
     btn('treePhotos', m === 1 ? '导入单张照片' : '选择照片集（最多 18 张）', 'good full', 'Images') +
     '<p>' +
     (t.photos.length ? '已选 ' + t.photos.length + ' 张' : '当前使用贴纸预览') +
@@ -1064,7 +1137,7 @@ function clock() {
       out = $('#celebrate')
     if (n <= 10 && n > 0) {
       $('#hud').hidden = true
-      if (modal.open || !panel.hidden) close()
+      if (!layoutOpen && (modal.open || !panel.hidden)) close()
       out.hidden = false
       out.innerHTML = n + '<small>准备好，一起点亮小屋</small>'
     } else if (n <= 0) {
@@ -1235,6 +1308,13 @@ function controls() {
   document.onkeyup = (e) => keys.delete(e.code)
   document.onkeydown = (e) => {
     if (modal.open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return
+    if (layoutOpen) {
+      if (e.code === 'Escape') {
+        if (placement) resetPlacement()
+        else fold()
+      }
+      return
+    }
     if (e.code === 'Escape') {
       close()
       ui.home()
@@ -1260,7 +1340,7 @@ function controls() {
     requestAnimationFrame(step)
     const speed = Math.min(0.075, (now - last) / 1000) * (held('ShiftLeft', 'ShiftRight') ? 5 : 3)
     last = now
-    if (modal.open || draft || $('#hud').hidden) return
+    if (layoutOpen || modal.open || draft || $('#hud').hidden) return
     let x = stick[0] + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
       z = stick[1] + held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp')
     if (x || z) {
@@ -1341,13 +1421,15 @@ function use(i) {
     return
   }
   if (k === 'cookie' || k === 'cup') {
-    go(i.x, i.z - 1.52, () => {
-      if (dist(i) > 2.6) return
-      ui.focus(i.id, [i.x, (i.y || 0) + 0.34, i.z], 4.2)
+    const consume = () => {
+      if (dist(i) > 2.6) return notice('这里够不到，试试换个位置')
       ui.pull(i.id)
-      pose(k === 'cookie' ? '吃饼干' : '喝可可', k === 'cookie' ? '🍪' : '☕')
-      side('look', catalog[k], row(btn('use:' + i.id, '再来一口'), btn('close', '离开')))
-    })
+      person.snack = k
+      person.snackUntil = Date.now() + 2800
+      draw()
+    }
+    if (dist(i) <= 2.6) consume()
+    else go(i.x, i.z, consume)
     return
   }
   ui.pull(i.id)
@@ -1376,9 +1458,9 @@ function inspect(k) {
 }
 function sceneAct(k, pos) {
   if ($('#hud').hidden) return
+  if (committing) return
   if (k === 'drop') {
     ui.valid(true)
-    edit().catch((e) => notice(e.message))
     return
   }
   if (k === 'tree' && draft?.mode === 0) {
@@ -1395,7 +1477,11 @@ function sceneAct(k, pos) {
     return
   }
   if (draft) return
-  const obj = findItem(selection)
+  if (layoutOpen && !panel.hidden) {
+    fold()
+    if (placement) return
+  }
+  const obj = placement?.item
   if (
     view === 'decor' &&
     obj &&
@@ -1407,7 +1493,6 @@ function sceneAct(k, pos) {
       (obj.kind === 'light' && ['tree', 'photo', 'fire'].includes(k)) ||
       (smallProps.includes(obj.kind) && surfaces[findItem(k)?.kind]))
   ) {
-    if (!editing) checkpoint()
     const p = findItem(pos.support || k),
       pt = pos.hit || pos
     if (p && surfaces[p.kind] && smallProps.includes(obj.kind)) {
@@ -1416,7 +1501,7 @@ function sceneAct(k, pos) {
       if (
         active().some(
           (i) =>
-            i !== obj &&
+            i.id !== obj.id &&
             i.parent === p.id &&
             Math.hypot(i.x - candidate.x, i.z - candidate.z) < (radius(i) + radius(obj)) * 0.83,
         )
@@ -1432,7 +1517,7 @@ function sceneAct(k, pos) {
       obj.z = clamp(pt.z, -6.45, 10)
       obj.y = clamp(pt.y || 1.8, 0.24, 6)
     } else if (
-      free(room.items, pos.x, pos.z, radius(obj), obj) &&
+      free(room.items, pos.x, pos.z, radius(obj), findItem(selection)) &&
       Math.hypot(pos.x - person.x, pos.z - person.z) > radius(obj) + 0.4
     ) {
       detach(obj)
@@ -1443,10 +1528,10 @@ function sceneAct(k, pos) {
       return
     }
     ui.valid(true)
-    editing = true
+
     draw()
     if ($('#height')) $('#height').value = obj.y || 0
-    if (k !== 'drag') edit().catch((e) => notice(e.message))
+
     return
   }
   if (view === 'decor' && !findItem(k)) return
@@ -1467,8 +1552,72 @@ function sceneAct(k, pos) {
 async function action(id, target) {
   const [a, v] = id.split(':'),
     n = Number(v),
-    obj = findItem(selection)
+    obj = placement?.item
+  if (committing) return
+  if (
+    layoutOpen &&
+    placement &&
+    ![
+      'turn',
+      'adjustPlace',
+      'cancelPlace',
+      'confirmPlace',
+      'duplicate',
+      'store',
+      'erase',
+      'plus',
+      'minus',
+      'overview',
+      'home',
+      'fold',
+      'shelf',
+      'section',
+      'exitLayout',
+    ].includes(a)
+  ) {
+    fold()
+    return notice('请先确认或取消当前摆放')
+  }
   switch (a) {
+    case 'exitLayout':
+      close()
+      ui.home()
+      break
+    case 'fold':
+      fold()
+      break
+    case 'section':
+      category = n
+      decor()
+      break
+    case 'shelf':
+      decor()
+      break
+    case 'adjustPlace':
+      $('#adjustItem').hidden = !$('#adjustItem').hidden
+      break
+    case 'confirmPlace':
+      await commitPlacement()
+      break
+    case 'cancelPlace':
+      resetPlacement()
+      fold()
+      break
+    case 'landscape': {
+      if (document.fullscreenElement) {
+        screen.orientation?.unlock?.()
+        await document.exitFullscreen()
+        break
+      }
+      try {
+        await document.documentElement.requestFullscreen?.()
+        await screen.orientation.lock('landscape')
+      } catch {
+        notice('请开启自动旋转并横放手机')
+      }
+      break
+    }
+
     case 'kick':
     case 'rekey':
       checkOwner()
@@ -1678,32 +1827,29 @@ async function action(id, target) {
       save()
       notice('已保存到本机，制造局可继续编辑')
       break
+    case 'popPhoto':
+      draft.photos.pop()
+      treePanel()
+      break
     case 'scan': {
       const [file] = await choose()
       if (!file) break
       const img = await readImage(file),
         t = draft
       pop(
-        '提取头像与主体',
-        '<div id="faces" class="chips"></div><canvas id="cut" width="360" height="360"></canvas><label>取景范围</label><input id="diameter" type="range" min="22" max="480">' +
+        '形状裁剪',
+        '<div class="cropArea"><canvas id="cut" width="360" height="360"></canvas><div><div class="tabs" id="shapes"></div><label>缩放照片</label><input id="diameter" type="range" min="1" max="4" step=".01" value="1">' +
           row(
-            '<button id="shape" class="soft">椭圆裁剪</button>',
-            '<button id="isolate" class="soft">自动去底</button>',
-          ) +
-          '<label>去底容差</label><input id="tolerance" type="range" min="5" max="360" value="95">' +
-          row(
-            '<select id="brush"><option value="move">拖动照片</option><option value="erase">擦除</option><option value="recover">恢复</option></select>',
-            '<button id="correct" class="soft">撤销一笔</button>',
-          ) +
-          row(
+            '<button class="soft" id="recenter">复位</button>',
             '<button id="take" class="good">挂到树上</button>',
-            '<button id="every" class="primary">全部头像</button>',
-          ),
+          ) +
+          '</div></div>',
+        'cropDialog',
       )
-      cutout(img, (arr) => {
+      crop(img, (arr) => {
         if (!t || draft !== t) return
-        t.photos = arr
-        t.mode = arr.length > 1 ? 2 : 1
+        if (t.mode === 2 && t.photos.length >= 18) return notice('照片树已满，请先移除一张')
+        t.photos = t.mode === 2 ? t.photos.concat(arr) : arr
         treePanel()
       })
       break
@@ -1849,11 +1995,14 @@ async function action(id, target) {
       break
     case 'duplicate': {
       const { id, parent, dx, dz, x, y, z, ...copy } = obj
+      resetPlacement()
       await add(obj.kind, copy)
       break
     }
     case 'erase':
       requireOffline()
+      if (placement && selection !== v) return
+      resetPlacement()
       checkpoint()
       room.items = room.items.filter((i) => i.id !== v)
       refresh()
@@ -1881,6 +2030,7 @@ async function action(id, target) {
     }
     case 'close':
       if (modal.open) dismiss()
+      else if (layoutOpen) fold()
       else close()
       break
     case 'houses':
@@ -1985,13 +2135,13 @@ async function action(id, target) {
       await add(v)
       break
     case 'turn':
-      checkpoint()
       obj.r += (n * Math.PI) / 8
       draw()
-      await edit()
+
       break
     case 'storage':
-      storage()
+      category = 5
+      decor()
       break
     case 'store':
       checkpoint()
@@ -2001,24 +2151,20 @@ async function action(id, target) {
         const copy = { ...obj, stored: true }
         await sync('remove', { item: obj })
         room.items.push(copy)
-      } else obj.stored = true
+      } else findItem(obj.id).stored = true
       arrange(room.items)
       save()
       refresh()
-      storage()
+      resetPlacement()
+      fold()
       break
     case 'restore': {
-      checkpoint()
       checkOwner()
       const i = findItem(v)
       if (i.kind === 'photo' && active().filter((x) => x.kind === 'photo').length >= 8)
         return notice('照片墙已满')
       if (link && i.by !== person.id) return notice('结束联机后可放回好友物品')
-      if (link) await sync('add', { item: i })
-      else i.stored = false
-      save()
-      refresh()
-      selectItem(v)
+      selectItem(v, i, 'restore')
       break
     }
     case 'photo':
@@ -2251,15 +2397,11 @@ document.addEventListener('input', (e) => {
   const { id, value } = e.target,
     v = Number(value)
   if (id === 'size' || id === 'height') {
-    if (!editing) checkpoint()
-    editing = true
-    if (id === 'height') detach(findItem(selection))
-    findItem(selection)[id === 'size' ? 's' : 'y'] = v
+    if (!placement || committing) return
+    if (id === 'height') detach(placement.item)
+    placement.item[id === 'size' ? 's' : 'y'] = v
     draw()
   }
-})
-document.addEventListener('change', (e) => {
-  if (['size', 'height'].includes(e.target.id)) edit().catch((e) => notice(e.message))
 })
 let draftEditor,
   output,
@@ -2624,7 +2766,7 @@ async function capture(kind) {
     $('#hud').hidden = false
     panel.hidden = !view
     if (treeOnly && !draft) ui.home()
-    if (draft) ui.closeup([-2.5, 2.41, -4.3])
+    if (draft) ui.closeup([-2.5, 2.72, -4.3])
   }
   world.style.objectFit = 'contain'
   $('#hud').hidden = panel.hidden = true
@@ -2657,7 +2799,7 @@ async function imported(files) {
   const list = Array.from(files)
     .filter((f) => f.type.startsWith('image/'))
     .slice(0, 18)
-  if (!list.length || recording) return
+  if (!list.length || recording || layoutOpen) return
   if (draft) {
     draft.mode = list.length === 1 ? 1 : 2
     draft.photos = await Promise.all(list.map(small))
@@ -2691,6 +2833,10 @@ async function imported(files) {
 }
 let incoming = []
 
+document.addEventListener('fullscreenchange', () => {
+  const b = $('#landscape')
+  b.lastChild.textContent = document.fullscreenElement ? '退出全屏' : '横屏'
+})
 document.addEventListener('dragover', (e) => e.preventDefault())
 document.addEventListener('drop', (e) => {
   e.preventDefault()

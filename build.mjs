@@ -14,7 +14,6 @@ const credits = await Promise.all(
     async (pkg) => pkg + '\n' + (await readFile('node_modules/' + pkg + '/LICENSE', 'utf8')),
   ),
 )
-credits.push('tracking.js\n' + (await readFile('node_modules/tracking/LICENSE.md', 'utf8')))
 const css = await readFile('src/style.css', 'utf8')
 const out = html
   .replace('<!-- CSS -->', () => '<style>' + css + '</style>')

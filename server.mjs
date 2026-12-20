@@ -56,6 +56,8 @@ function avatar(p, id) {
     angle: num(p.angle, -100, 100),
     face: num(p.face, -4, 4),
     action: text(p.action),
+    snack: text(p.snack),
+    snackUntil: num(p.snackUntil, 0, Date.now() + 3000),
     emoji: text(p.emoji),
     until: num(p.until, 0, Date.now() + 10000),
   }

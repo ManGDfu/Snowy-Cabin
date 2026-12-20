@@ -45,7 +45,7 @@ function hit(p, x, y) {
 export function editorHTML() {
   return `<div class="workarea">
  <div class="workspace">
-  <div class="artboard"><canvas id="avatar" width="1024" height="1024" aria-label="头像预览，点选配饰后拖动"></canvas><canvas id="outlines" width="1024" height="1024"></canvas></div>
+  <div class="artboard"><canvas id="avatar" width="1024" height="1024" aria-label="头像预览，点选配饰后拖动"></canvas><canvas id="outlines" width="1024" height="1024"></canvas><button type="button" data-edit="remove" aria-label="删除所选配饰" class="partX" hidden>×</button></div>
   <div class="chips">${button('undo', 0, '撤销')}${button('redo', 0, '重做')}${button('lock', 0, '锁定')}${button('hide', 0, '隐藏')}${button('clone', 0, '复制')}<input type="color" id="tint" aria-label="自定义配饰颜色"></div>
  </div>
  <div class="inspector">
@@ -53,7 +53,7 @@ export function editorHTML() {
   <div id="library"></div>
   <div class="controlrow"><strong>图层 <small id="count"></small></strong><div>${button('multi', 0, '多选')}${button('all', 0, '全选配饰')}</div></div>
   <div id="layerList"></div>
-  <div class="controlrow tools">${button('back', 0, '下移一层')}${button('front', 0, '上移一层')}${button('reset', 0, '复位')}${button('remove', 0, '移除')}</div>
+  <div class="controlrow tools">${button('back', 0, '下移一层')}${button('front', 0, '上移一层')}${button('reset', 0, '复位')}</div>
   <div id="palette" class="controlrow">${colors.map(([name, color], i) => `<button data-edit="color" data-value="${i}" title="${name}" aria-label="${name}" style="--ink-color:${color}"></button>`).join('')}</div>
   <div class="adjust"><label for="scale">缩放</label><input id="scale" type="range" min=".15" max="3" step=".01"><output id="percent"></output></div>
   <div class="adjust"><label for="rotate">旋转</label><input id="rotate" type="range" min="-180" max="180"><output id="degrees"></output></div>
@@ -87,7 +87,7 @@ export function mountEditor(root, img, notice, saved) {
     future.length = 0
   }
   function restore(data) {
-    Object.assign(base, data.base)
+    Object.assign(base, { x: 512, y: 512, s: 1, r: 0 })
     parts.splice(0, parts.length, ...data.parts)
     selected = [parts.at(-1) || base]
     serial = Math.max(0, ...parts.map((p) => p.id))
@@ -103,6 +103,8 @@ export function mountEditor(root, img, notice, saved) {
   function draw() {
     c.fillStyle = '#ffebd0'
     c.fillRect(0, 0, 1024, 1024)
+    const del = get('.partX')
+    del.hidden = true
     overlay.clearRect(0, 0, 1024, 1024)
     for (const p of [base, ...parts]) {
       if (p.hidden) continue
@@ -137,6 +139,12 @@ export function mountEditor(root, img, notice, saved) {
           overlay.lineWidth = 4
           overlay.setLineDash([15, 8])
           overlay.strokeRect(...b)
+          if (!selected.some((i) => i.locked)) {
+            const [u, v] = rotated(b[0] + b[2], b[1], p.r)
+            del.hidden = false
+            del.style.left = clamp((u + p.x) / 10.24, 6, 94) + '%'
+            del.style.top = clamp((v + p.y) / 10.24, 6, 94) + '%'
+          }
           overlay.restore()
         }
       }
@@ -199,7 +207,8 @@ export function mountEditor(root, img, notice, saved) {
     for (const key of ['hide', 'lock', 'clone']) get('[data-edit="' + key + '"]').disabled = bg
     get('[data-edit="lock"]').textContent = locked ? '解锁' : '锁定'
     get('[data-edit="hide"]').textContent = p.hidden ? '显示' : '隐藏'
-    get('#scale').disabled = get('#rotate').disabled = locked
+    get('#scale').disabled = get('#rotate').disabled = bg || locked
+    get('[data-edit=reset]').disabled = bg || locked
     get('#palette')
       .querySelectorAll('button')
       .forEach((b, i) => {
@@ -311,6 +320,7 @@ export function mountEditor(root, img, notice, saved) {
   // Group transforms are computed from a fixed snapshot so repeated slider
   // input doesn't compound rounding or erase the relative offsets.
   function adjust() {
+    if (selected.includes(base)) return
     const scale = +get('#scale').value,
       rotation = +get('#rotate').value
     if (selected.length === 1) Object.assign(selected[0], { s: scale, r: rotation })
@@ -352,18 +362,14 @@ export function mountEditor(root, img, notice, saved) {
   cv.onpointerdown = (e) => {
     if (drag) return
     const [x, y] = point(e)
-    const target = [...parts].reverse().find((p) => !p.hidden && !p.locked && hit(p, x, y))
+    const target = [...parts].reverse().find((p) => !p.hidden && hit(p, x, y))
     const more = multi || e.shiftKey
-    // A selected layer remains movable through occlusion via its bounding box.
-    const within = selected.some((p) => {
-      if (p === base) return false
-      const [a, b, w, h] = sprite(p).box,
-        [u, v] = rotated((x - p.x) / p.s, (y - p.y) / p.s, -p.r)
-      return u >= a && u <= a + w && v >= b && v <= b + h
-    })
-    const keep = target ? selected.includes(target) : selected.includes(base) || within
-    if (!keep && target) select(target, more)
-    if (!target && !within && !selected.includes(base)) return
+    if (!target) {
+      select(base, false)
+      return
+    }
+    const keep = selected.includes(target)
+    if (!keep) select(target, more)
     if (selected.some((p) => p.locked || p.hidden)) return
     cv.setPointerCapture(e.pointerId)
     drag = {
@@ -415,7 +421,7 @@ export function mountEditor(root, img, notice, saved) {
     ]
   }
   cv.ontouchstart = (e) => {
-    if (e.touches.length !== 2 || selected.some((p) => p.locked)) return
+    if (selected.includes(base) || e.touches.length !== 2 || selected.some((p) => p.locked)) return
     drag = null
     mark()
     sync()

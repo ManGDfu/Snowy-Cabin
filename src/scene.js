@@ -56,6 +56,23 @@ export function sceneUI(el, act) {
   )
   marker.rotation.x = -pi / 2
   scene.add(marker)
+  const outline = group(scene)
+  const mat = marker.material
+  for (const sign of [-1, 1]) {
+    for (const [x, z, w, d] of [
+      [sign, 0, 0.026, 2],
+      [0, sign, 2, 0.026],
+    ]) {
+      const bar = new T.Mesh(new T.BoxGeometry(w, 0.026, d), mat)
+      bar.position.set(x, 0, z)
+      outline.add(bar)
+    }
+    for (const b of [-1, 1]) {
+      const dot = new T.Mesh(new T.SphereGeometry(0.056, 12, 8), mat)
+      dot.position.set(sign, 0, b)
+      outline.add(dot)
+    }
+  }
   scene.background = new T.Color(0x364972)
   const wishes = group(scene)
   function features(g, i) {
@@ -343,7 +360,7 @@ export function sceneUI(el, act) {
       h = 3.12 + elev * 6
     if (focus) {
       aim.set(...focus)
-      r = range
+      r = watch === 'treeEditor' ? (mobile ? 9.4 : innerHeight < 600 ? 9.2 : 8.4) : range
       h = 0.85 + elev * 3
     }
     if (mode) {
@@ -378,7 +395,10 @@ export function sceneUI(el, act) {
         ) *
         180) /
       pi
-    const editing = mobile && !document.getElementById('panel').hidden
+    const editing =
+      !document.body.classList.contains('arranging') &&
+      mobile &&
+      !document.getElementById('panel').hidden
     if (!mobile && focus && !document.getElementById('panel').hidden) {
       const w = el.clientWidth,
         h = el.clientHeight
@@ -390,7 +410,7 @@ export function sceneUI(el, act) {
     } else if (camera.view?.enabled) camera.clearViewOffset()
     camera.updateProjectionMatrix()
     room(reduce ? 0 : t, mode, state.wall, state.floor, heat)
-    marker.visible = false
+    marker.visible = outline.visible = false
     lit.intensity = 0
     const sight = new T.Line3(camera.position, focus ? look : here.clone().add(new T.Vector3(0, 1, 0)))
     const behind = (v, size) =>
@@ -441,10 +461,26 @@ export function sceneUI(el, act) {
         }
       }
       if (id === drag) {
-        marker.visible = true
+        if (['chair', 'desk', 'books', 'gifts'].includes(i.kind)) {
+          outline.visible = true
+          outline.position.copy(g.position)
+          outline.position.y += 0.055
+          outline.rotation.y = i.r
+          const [w, d] = {
+            chair: [1.73, 0.88],
+            desk: [1.88, 0.87],
+            books: [0.52, 0.4],
+            gifts: [0.81, 0.67],
+          }[i.kind]
+          outline.scale.set(w * i.s, 1, d * i.s)
+        } else marker.visible = true
         marker.position.copy(g.position)
         marker.position.y += 0.036
-        marker.scale.setScalar(i.s * (i.kind === 'chair' ? 1.72 : 0.74))
+        marker.scale.setScalar(
+          i.s *
+            ({ table: 1, stool: 0.56, cup: 0.35, cookie: 0.48, light: 0.28, lamp: 0.57 }[i.kind] ||
+              0.66),
+        )
       }
       if (!lamp && i.kind !== 'photo')
         g.rotation.z = 0.16 * Math.sin(pi * 4 * clamp((ms - (u.pull || -1000)) / 760, 0, 1))
@@ -468,9 +504,9 @@ export function sceneUI(el, act) {
         phase = t * 10
       const { limbs, snack, mug } = model.userData
       const together = ['拥抱', '击掌', '牵手'].includes(a)
-      const eating = a === '吃饼干' || a === '喝可可'
-      snack.visible = a === '吃饼干'
-      mug.visible = a === '喝可可'
+      const eating = p.snackUntil > Date.now()
+      snack.visible = eating && p.snack === 'cookie'
+      mug.visible = eating && p.snack === 'cup'
       mug.position.y = snack.position.y = 0.65 + 0.12 * Math.sin(phase * 0.6)
       for (const { arm, eye, k } of limbs) {
         eye.scale.y = a === '许愿' || Math.sin(t * 2.6) > 0.996 ? 0.15 : 1
@@ -572,7 +608,14 @@ export function sceneUI(el, act) {
         }
         if (node.classList.contains('mood')) {
           const p = u.person
-          node.textContent = p.until > Date.now() ? p.emoji : ''
+          node.textContent =
+            p.snackUntil > Date.now()
+              ? p.snack === 'cookie'
+                ? '🍪'
+                : '☕'
+              : p.until > Date.now()
+                ? p.emoji
+                : ''
           if (!node.textContent) {
             node.hidden = true
             continue
@@ -581,6 +624,30 @@ export function sceneUI(el, act) {
       }
       if (node.classList.contains('speech')) v.y += 0.68
       if (node.classList.contains('mood')) v.y += 0.52
+      if (node.id === 'floatTools') {
+        const item = m.userData.item
+        v.copy(m.position)
+        v.y +=
+          ({
+            chair: 1.75,
+            lamp: 3.15,
+            plant: 2.2,
+            snowman: 1.65,
+            gifts: 1.22,
+            desk: 1.15,
+            light: 0.35,
+            cup: 0.5,
+            cookie: 0.24,
+            photo: 0.55,
+          }[item.kind] || 1) * item.s
+        v.project(camera)
+        const w = node.offsetWidth || 210
+        const x = v.z > 1 ? innerWidth / 2 : ((v.x + 1) * innerWidth) / 2
+        node.style.left = clamp(x, w / 2 + 6, innerWidth - w / 2 - 48) + 'px'
+        node.style.top = clamp(((1 - v.y) * innerHeight) / 2 - 55, 65, innerHeight - 70) + 'px'
+        node.hidden = false
+        continue
+      }
       v.project(camera)
       node.style.left = (v.x + 1) * 50 + '%'
       node.style.top = (1 - v.y) * 50 + '%'
@@ -656,7 +723,7 @@ export function sceneUI(el, act) {
     closeup: (v) => {
       mode = 0
       focus = v
-      range = 7.2
+      watch = 'treeEditor'
       zoom = 1
       az = 0
       elev = 0
