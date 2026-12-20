@@ -65,3 +65,58 @@ dialog.photoedit{width:min(965px,96vw);max-height:96dvh;padding:20px 24px}
  #palette button:before{width:22px;height:22px}
 }
 @media(max-height:520px){.workspace{position:static}.artboard{width:min(100%,56vh)}}
+
+
+.pin{position:absolute;translate:-50% -50%;border-radius:50%;min-height:17px;width:17px;height:17px;padding:0;border:2px solid white;background:#ffdf9288;box-shadow:0 0 0 6px #fff3,0 0 10px #34190c}
+.pin:hover{background:#fff;transform:scale(1.2)}
+.note{max-width:17em;overflow:hidden;text-overflow:ellipsis}
+.mood{font-size:25px;pointer-events:none}
+#gather{position:absolute;top:22%;left:50%;translate:-50% 0}
+#stick{display:none}
+#remote{transition:opacity .3s;margin-top:10px}
+#remote:hover,#remote:focus-within{opacity:1!important}
+#tune:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;align-items:end}
+#tune input[type=color]{padding:2px;height:44px}
+.countScreen *{font-family:inherit!important;overflow-wrap:anywhere}
+.countScreen[data-fx="1"] strong{animation:pulse 1s infinite}
+.countScreen[data-fx="2"] strong{animation:flip 1s infinite}
+@keyframes pulse{0%{opacity:.4}50%{opacity:1}}
+@keyframes flip{0%{transform:rotateX(46deg)}28%{transform:none}}
+@media(pointer:coarse),(max-width:700px){
+#stick{position:absolute;display:grid;place-items:center;bottom:134px;left:21px;width:102px;height:102px;background:#31232160;border:2px solid #fff6;border-radius:50%;pointer-events:auto;touch-action:none}
+#stick i{width:44px;height:44px;border-radius:50%;background:#fff9e3ab}
+#help,body:has(#panel:not([hidden])) #stick{display:none}
+aside button{height:34px;min-height:34px;width:34px}
+#remote .row{flex-wrap:wrap}
+}
+
+
+#chat{position:absolute;left:2%;top:108px;min-width:76px;color:#ffeabc}
+#log{max-height:30dvh;overflow:auto;overflow-wrap:anywhere}
+#log article{margin:10px 0}
+#log article div,.memo strong{background:#f0e0cc;padding:10px;border-radius:14px;white-space:pre-wrap}
+#log .mine{text-align:right}#log .mine div{background:#205448;color:white;text-align:left}
+audio{width:100%;margin-top:7px}
+.speech{max-width:230px;white-space:normal;overflow-wrap:anywhere;background:#fff4df;color:#452c20;pointer-events:none;text-shadow:none}
+.roomcode{font:700 32px monospace;letter-spacing:.28em;text-align:center;padding:16px;background:#f1dfc5;border-radius:18px;color:#174637;user-select:all}
+#cut{width:min(100%,360px);display:block;margin:12px auto;border-radius:18px;touch-action:none;cursor:move;background:repeating-conic-gradient(#ddcdbb 0 25%,#f4ebdc 0 50%) 0 0/24px 24px}
+.album{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.memo{display:grid;gap:10px;background:white;box-shadow:0 3px 10px #36170714;min-width:0;overflow-wrap:anywhere}
+.memo img{width:100%;max-height:170px;object-fit:contain}
+.memo strong{font:17px Georgia,serif}
+.letter,blockquote{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+blockquote{margin:1em 0;border-left:4px solid #d8ab72;padding-left:14px}
+#palette,#kinds{flex-wrap:wrap}#palette button{width:24px;min-width:24px;height:24px}
+#library{max-height:187px;overflow:auto}
+#modal #tint{padding:2px;border-radius:8px;max-width:38px;height:36px}
+#modal #unlock{max-width:100%}
+#letterText{min-height:130px;margin:14px 0}
+
+
+#modal #palette{display:grid;grid-template-columns:repeat(8,1fr);justify-items:center;gap:6px}
+#modal #palette button{height:27px;width:27px}
+#modal #library{scrollbar-width:thin}
+#modal .workspace .chips{justify-content:center}
+#log article audio{min-height:40px}
+#modal.photoedit{max-height:96dvh}
+@media(max-width:650px){#chat{top:110px;min-width:56px;padding:7px}#modal #library{max-height:113px}}

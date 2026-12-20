@@ -46,7 +46,7 @@ export function editorHTML() {
   return `<div class="workarea">
  <div class="workspace">
   <div class="artboard"><canvas id="avatar" width="1024" height="1024" aria-label="头像预览，点选配饰后拖动"></canvas><canvas id="outlines" width="1024" height="1024"></canvas></div>
-  <p>直接拖动配饰。重叠时从图层栏点选，开启多选可一起调整。</p>
+  <div class="chips">${button('undo', 0, '撤销')}${button('redo', 0, '重做')}${button('lock', 0, '锁定')}${button('hide', 0, '隐藏')}${button('clone', 0, '复制')}<input type="color" id="tint" aria-label="自定义配饰颜色"></div>
  </div>
  <div class="inspector">
   <div id="kinds" class="controlrow">${categories.map((t, i) => button('tab', i, t)).join('')}</div>
@@ -71,13 +71,29 @@ function defaults(type) {
     r: type === 0 ? -8 : 0,
   }
 }
-export function mountEditor(root, img, notice) {
+export function mountEditor(root, img, notice, saved) {
   const get = (sel) => root.querySelector(sel)
   const cv = get('#avatar'),
     c = cv.getContext('2d'),
     overlay = get('#outlines').getContext('2d')
   const base = { id: 0, x: 512, y: 512, r: 0, s: 1 }
-  const parts = []
+  const parts = [],
+    past = [],
+    future = []
+  const snapshot = () => JSON.stringify({ base, parts })
+  function mark() {
+    past.push(snapshot())
+    if (past.length > 48) past.shift()
+    future.length = 0
+  }
+  function restore(data) {
+    Object.assign(base, data.base)
+    parts.splice(0, parts.length, ...data.parts)
+    selected = [parts.at(-1) || base]
+    serial = Math.max(0, ...parts.map((p) => p.id))
+    multi = false
+    sync()
+  }
   let selected = [base],
     multi = false,
     serial = 0,
@@ -89,6 +105,7 @@ export function mountEditor(root, img, notice) {
     c.fillRect(0, 0, 1024, 1024)
     overlay.clearRect(0, 0, 1024, 1024)
     for (const p of [base, ...parts]) {
+      if (p.hidden) continue
       c.save()
       c.translate(p.x, p.y)
       c.rotate(p.r * angle)
@@ -159,7 +176,13 @@ export function mountEditor(root, img, notice) {
           part.id,
           part === base
             ? '底图'
-            : '<img alt="" src="' + sprite(part).thumb + '">' + designs[part.type][0] + ' ' + part.id,
+            : '<img alt="" src="' +
+                sprite(part).thumb +
+                '">' +
+                (part.hidden ? '◌ ' : part.locked ? '🔒 ' : '') +
+                designs[part.type][0] +
+                ' ' +
+                part.id,
           selected.includes(part),
         ),
       )
@@ -171,10 +194,16 @@ export function mountEditor(root, img, notice) {
       active.offsetLeft + active.offsetWidth > list.scrollLeft + list.clientWidth
     )
       list.scrollLeft = active.offsetLeft - list.clientWidth / 2 + active.offsetWidth / 2
+    const locked = selected.some((p) => p.locked)
+    get('#tint').disabled = bg || locked
+    for (const key of ['hide', 'lock', 'clone']) get('[data-edit="' + key + '"]').disabled = bg
+    get('[data-edit="lock"]').textContent = locked ? '解锁' : '锁定'
+    get('[data-edit="hide"]').textContent = p.hidden ? '显示' : '隐藏'
+    get('#scale').disabled = get('#rotate').disabled = locked
     get('#palette')
       .querySelectorAll('button')
       .forEach((b, i) => {
-        b.disabled = bg
+        b.disabled = bg || locked
         b.setAttribute('aria-pressed', !bg && selected.every((p) => p.hue === i))
       })
     get('[data-edit="remove"]').disabled = bg
@@ -208,7 +237,37 @@ export function mountEditor(root, img, notice) {
     if (!b) return
     const n = Number(b.dataset.value),
       p = selected[0]
-    switch (b.dataset.edit) {
+    const op = b.dataset.edit
+    if (['redo', 'undo'].includes(op)) {
+      const [from, to] = op === 'undo' ? [past, future] : [future, past]
+      if (from.length) {
+        to.push(snapshot())
+        restore(JSON.parse(from.pop()))
+      }
+      return
+    }
+    if (!['tab', 'select', 'multi', 'all'].includes(op)) {
+      if (selected.some((p) => p.locked) && !['lock', 'hide', 'add'].includes(op))
+        return notice('请先解锁图层')
+      mark()
+    }
+    switch (op) {
+      case 'lock': {
+        const lock = !selected.some((p) => p.locked)
+        selected.forEach((p) => (p.locked = lock))
+        break
+      }
+      case 'hide': {
+        const hide = !p.hidden
+        selected.forEach((p) => (p.hidden = hide))
+        break
+      }
+      case 'clone':
+        if (parts.length + selected.length <= 15) {
+          selected = selected.map((p) => ({ ...p, x: p.x + 25, id: ++serial }))
+          parts.push(...selected)
+        } else notice('最多 15 件配饰')
+        break
       case 'tab':
         tab = n
         library()
@@ -277,6 +336,14 @@ export function mountEditor(root, img, notice) {
     sliderValues()
     draw()
   }
+  for (const key of ['scale', 'rotate', 'tint']) {
+    get('#' + key).onpointerdown = mark
+    get('#' + key).onkeydown = mark
+  }
+  get('#tint').oninput = (e) => {
+    selected.forEach((p) => (p.hue = e.target.value))
+    sync()
+  }
   get('#scale').oninput = get('#rotate').oninput = adjust
   function point(e) {
     const b = cv.getBoundingClientRect()
@@ -285,7 +352,7 @@ export function mountEditor(root, img, notice) {
   cv.onpointerdown = (e) => {
     if (drag) return
     const [x, y] = point(e)
-    const target = [...parts].reverse().find((p) => hit(p, x, y))
+    const target = [...parts].reverse().find((p) => !p.hidden && !p.locked && hit(p, x, y))
     const more = multi || e.shiftKey
     // A selected layer remains movable through occlusion via its bounding box.
     const within = selected.some((p) => {
@@ -294,9 +361,10 @@ export function mountEditor(root, img, notice) {
         [u, v] = rotated((x - p.x) / p.s, (y - p.y) / p.s, -p.r)
       return u >= a && u <= a + w && v >= b && v <= b + h
     })
-    const keep = selected.includes(base) || selected.includes(target) || (within && !more)
+    const keep = target ? selected.includes(target) : selected.includes(base) || within
     if (!keep && target) select(target, more)
     if (!target && !within && !selected.includes(base)) return
+    if (selected.some((p) => p.locked || p.hidden)) return
     cv.setPointerCapture(e.pointerId)
     drag = {
       id: e.pointerId,
@@ -313,6 +381,7 @@ export function mountEditor(root, img, notice) {
     if (drag?.id !== e.pointerId) return
     const [x, y] = point(e)
     if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 4) return
+    if (!drag.moved) mark()
     drag.moved = true
     const dx = clamp(
       x - drag.x,
@@ -337,6 +406,39 @@ export function mountEditor(root, img, notice) {
     if (!drag.moved && drag.toggle && e.type === 'pointerup') select(drag.toggle, drag.more)
     drag = null
   }
+  let pinch
+  const gesture = (e) => {
+    const [a, b] = e.touches
+    return [
+      Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX),
+    ]
+  }
+  cv.ontouchstart = (e) => {
+    if (e.touches.length !== 2 || selected.some((p) => p.locked)) return
+    drag = null
+    mark()
+    sync()
+    pinch = [...gesture(e), +get('#scale').value, +get('#rotate').value]
+  }
+  cv.ontouchmove = (e) => {
+    if (!pinch || e.touches.length !== 2) return
+    e.preventDefault()
+    const [d, a] = gesture(e)
+    get('#scale').value = (d / pinch[0]) * pinch[2]
+    get('#rotate').value = pinch[3] + (a - pinch[1]) / angle
+    adjust()
+  }
+  cv.ontouchend = () => (pinch = null)
   library()
-  add(0)
+  if (saved) restore(saved)
+  else add(0)
+  return () => {
+    const cv = document.createElement('canvas'),
+      s = Math.min(1, 1600 / Math.max(img.width, img.height))
+    cv.width = img.width * s
+    cv.height = img.height * s
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height)
+    return { ...JSON.parse(snapshot()), src: cv.toDataURL() }
+  }
 }

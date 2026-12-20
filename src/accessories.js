@@ -7,6 +7,14 @@ export const colors = [
   ['暖姜黄', '#e6a032'],
   ['丁香紫', '#8b64b3'],
   ['可可棕', '#955638'],
+  ['珊瑚', '#f06b55'],
+  ['紫罗兰', '#6a4da8'],
+  ['薄荷', '#6bcab4'],
+  ['冰白', '#f4e6d5'],
+  ['莓紫', '#9e365e'],
+  ['孔雀蓝', '#007f91'],
+  ['炭黑', '#332f38'],
+  ['青柠', '#91b944'],
   ['午夜蓝', '#253457'],
 ]
 export const categories = ['帽子', '围巾', '领结', '其他']
@@ -31,8 +39,22 @@ export const designs = [
   ['铃铛领结', 2, 0],
   ['小鹿角', 3, 6],
   ['金星', 3, 4],
+  ['圆眼镜', 3, 14],
+  ['星光眼镜', 3, 4],
+  ['红鼻子', 3, 0],
+  ['白胡子', 3, 9],
+  ['爱心腮红', 3, 3],
+  ['雪花发夹', 3, 2],
 ]
+for (const [suffix, shift] of [
+  [' · 星夜', 2],
+  [' · 千鸟格', 8],
+])
+  for (const [name, k, h] of designs.slice(0, 18))
+    designs.push([name + suffix, k, (h + shift) % colors.length])
 export function artwork(type, hue) {
+  const variant = type < 26 ? 0 : type < 44 ? 1 : 2
+  if (variant) type = (type - 26) % 18
   const cv = document.createElement('canvas')
   cv.width = cv.height = 640
   const c = cv.getContext('2d', { willReadFrequently: true })
@@ -41,7 +63,7 @@ export function artwork(type, hue) {
     gold = '#ffca5a',
     shade = '#350f293d',
     light = '#ffffff49',
-    color = colors[hue][1]
+    color = typeof hue === 'string' ? hue : colors[hue][1]
   function fill(d, col) {
     c.fillStyle = col
     c.fill(typeof d === 'string' ? new Path2D(d) : d)
@@ -230,9 +252,40 @@ export function artwork(type, hue) {
       stroke('M100 75 Q189 -12 172 -156 M163 -58 L227 -102 M169 -24 L102 -101', color, 34)
       holly(113, 50)
     })
+  } else if (type === 20 || type === 21) {
+    both(() => {
+      oval(125, 0, 91, 87, '#94d3ff3b')
+      stroke('M34 0a91 87 0 1 0 182 0a91 87 0 1 0 -182 0M216 0L274 -44', color, 19)
+      if (type === 21) flake(166, -63, 28, gold)
+    })
+    stroke('M-34 0Q0 -29 34 0', color, 16)
+  } else if (type === 22) {
+    oval(0, 0, 90, 76, color)
+    oval(-23, -30, 24, 11, light)
+  } else if (type === 23) {
+    both(() => {
+      oval(76, 0, 105, 49, color, 0.3)
+      puff(112, 26, 42)
+      puff(45, -9, 54)
+    })
+  } else if (type === 24) {
+    both(() => fill('M164 42 Q72 -21 123 -44 Q148 -54 164 -22 Q197 -77 220 -33 Q238 -6 164 42', color))
+  } else if (type === 25) {
+    oval(0, 0, 88, 88, color)
+    flake(0, 0, 74)
   } else {
     fill('M0 -192 L52 -67 L189 -56 L85 32 L119 169 L0 90 L-119 169 L-85 32 L-189 -56 L-52 -67 Z', color)
     fill('M0 -192 L0 0 L-189 -56 L-52 -67Z', light)
+  }
+  if (variant) {
+    c.globalCompositeOperation = 'source-atop'
+    for (let y = -308; y < 320; y += 56)
+      for (let x = -320; x < 320; x += 56) {
+        if (variant === 1) {
+          flake(x + (y % 112 ? 14 : 0), y, 11, '#fff3c9bb')
+          oval(x + 22, y + 24, 4, 4, gold)
+        } else fill('M' + x + ' ' + y + 'l14 14 14 -14 0 28 14 14 -28 0 -14 14z', '#40152c55')
+      }
   }
   return cv
 }
