@@ -337,6 +337,8 @@ function hide() {
   stopMic()
   if (layoutOpen) {
     layoutOpen = false
+    keys.clear()
+    ui.home()
     document.body.classList.remove('arranging')
     resetPlacement()
   }
@@ -414,6 +416,20 @@ function enterLayout() {
   view = 'decor'
   category = 0
 }
+const portraitShelf = matchMedia(
+  '(orientation: portrait) and (max-width: 740px), (orientation: portrait) and (pointer: coarse)',
+)
+portraitShelf.addEventListener('change', () => {
+  if (layoutOpen && placement && portraitShelf.matches) fold()
+})
+function syncShelf(refreshList = false) {
+  if (portraitShelf.matches || panel.hidden || view !== 'decor') return fold()
+  if (refreshList && !groups[category] && category !== 0) {
+    const scroll = panel.scrollTop
+    decor()
+    panel.scrollTop = scroll
+  }
+}
 function fold() {
   panel.hidden = true
   view = 'decor'
@@ -467,11 +483,11 @@ function selectItem(id, item = findItem(id), mode = 'edit') {
   if (!item || committing) return
   if (link && item.by !== person.id) return notice('联机时仅能调整自己的物品')
   if (placement) {
-    fold()
+    syncShelf()
     return notice('请先确认或取消当前摆放')
   }
   enterLayout()
-  fold()
+  syncShelf()
   const fixed = item.kind === 'photo'
   placement = { item: { ...item, stored: false }, mode }
   selection = id
@@ -530,7 +546,7 @@ async function commitPlacement() {
     }
     resetPlacement()
     refresh()
-    fold()
+    syncShelf(true)
   } finally {
     committing = false
   }
@@ -1307,7 +1323,17 @@ function controls() {
   window.onblur = () => keys.clear()
   document.onkeyup = (e) => keys.delete(e.code)
   document.onkeydown = (e) => {
-    if (modal.open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return
+    if (modal.open || e.target.isContentEditable) return
+    if (
+      /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) &&
+      !(layoutOpen && e.target.type === 'range' && /^(Key[WASD]|Shift)/.test(e.code))
+    )
+      return
+    if (/^(Arrow|Shift|Key[WASD])/.test(e.code)) {
+      e.preventDefault()
+      if (!e.repeat) keys.add(e.code)
+      return
+    }
     if (layoutOpen) {
       if (e.code === 'Escape') {
         if (placement) resetPlacement()
@@ -1329,10 +1355,6 @@ function controls() {
       const nearest = active().sort((a, b) => dist(a) - dist(b))[0]
       if (nearest && dist(nearest) < 3) sceneAct(nearest.id)
     }
-    if (/^(Arrow|Shift|Key[WASD])/.test(e.code)) {
-      e.preventDefault()
-      keys.add(e.code)
-    }
   }
   const held = (a, b) => +(keys.has(a) || keys.has(b))
   let last = performance.now()
@@ -1340,18 +1362,22 @@ function controls() {
     requestAnimationFrame(step)
     const speed = Math.min(0.075, (now - last) / 1000) * (held('ShiftLeft', 'ShiftRight') ? 5 : 3)
     last = now
-    if (layoutOpen || modal.open || draft || $('#hud').hidden) return
-    let x = stick[0] + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
-      z = stick[1] + held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp')
+    if (modal.open || draft || $('#hud').hidden) return
+    const x = (layoutOpen ? 0 : stick[0]) + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
+      z = (layoutOpen ? 0 : stick[1]) + held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp')
+    if (layoutOpen && !x && !z) return
     if (x || z) {
+      const c = Math.cos(ui.yaw()),
+        s = Math.sin(ui.yaw()),
+        r = speed / Math.max(1, Math.hypot(x, z)),
+        dx = (x * c + z * s) * r,
+        dz = (z * c - x * s) * r
+      if (layoutOpen) return ui.pan(dx, dz)
       route = []
       arrive = null
       stand()
-      const c = Math.cos(ui.yaw()),
-        s = Math.sin(ui.yaw()),
-        r = speed / Math.max(1, Math.hypot(x, z))
-      const X = person.x + (x * c + z * s) * r,
-        Z = person.z + (z * c - x * s) * r
+      const X = person.x + dx,
+        Z = person.z + dz
       if (free(room.items, X, person.z)) person.x = X
       if (free(room.items, person.x, Z)) person.z = Z
       ui.walk(person)
@@ -1477,7 +1503,7 @@ function sceneAct(k, pos) {
     return
   }
   if (draft) return
-  if (layoutOpen && !panel.hidden) {
+  if (layoutOpen && !panel.hidden && portraitShelf.matches) {
     fold()
     if (placement) return
   }
@@ -1575,7 +1601,7 @@ async function action(id, target) {
       'exitLayout',
     ].includes(a)
   ) {
-    fold()
+    syncShelf()
     return notice('请先确认或取消当前摆放')
   }
   switch (a) {
@@ -1601,7 +1627,7 @@ async function action(id, target) {
       break
     case 'cancelPlace':
       resetPlacement()
-      fold()
+      syncShelf()
       break
     case 'landscape': {
       if (document.fullscreenElement) {
@@ -2156,7 +2182,7 @@ async function action(id, target) {
       save()
       refresh()
       resetPlacement()
-      fold()
+      syncShelf(true)
       break
     case 'restore': {
       checkOwner()

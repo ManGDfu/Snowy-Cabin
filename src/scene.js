@@ -146,12 +146,14 @@ export function sceneUI(el, act) {
     zoom = 1,
     az = 0,
     elev = 0,
+    editTarget = null,
     focus = null,
     pressed = null,
     drag = null,
     last = 0,
     reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   const home = () => {
+    editTarget = null
     zoom = 1
     az = 0
     elev = 0
@@ -368,6 +370,10 @@ export function sceneUI(el, act) {
       r = mode === 1 ? 9 : 28
       h = mode === 1 ? 22 : 10
     }
+    if (editTarget) {
+      aim.x = editTarget.x
+      aim.z = editTarget.z
+    }
     eye.set(aim.x + Math.sin(az) * r, aim.y + h, aim.z + Math.cos(az) * r)
     if (!mode) {
       eye.x = clamp(eye.x, -10.36, 10.36)
@@ -412,7 +418,10 @@ export function sceneUI(el, act) {
     room(reduce ? 0 : t, mode, state.wall, state.floor, heat)
     marker.visible = outline.visible = false
     lit.intensity = 0
-    const sight = new T.Line3(camera.position, focus ? look : here.clone().add(new T.Vector3(0, 1, 0)))
+    const sight = new T.Line3(
+      camera.position,
+      focus || editTarget ? look : here.clone().add(new T.Vector3(0, 1, 0)),
+    )
     const behind = (v, size) =>
       sight.closestPointToPoint(v, true, new T.Vector3()).distanceTo(v) < size &&
       v.distanceTo(sight.end) > size
@@ -643,7 +652,9 @@ export function sceneUI(el, act) {
         v.project(camera)
         const w = node.offsetWidth || 210
         const x = v.z > 1 ? innerWidth / 2 : ((v.x + 1) * innerWidth) / 2
-        node.style.left = clamp(x, w / 2 + 6, innerWidth - w / 2 - 48) + 'px'
+        const panel = document.getElementById('panel')
+        const edge = panel.hidden ? innerWidth - 42 : panel.getBoundingClientRect().left
+        node.style.left = clamp(x, w / 2 + 6, edge - w / 2 - 6) + 'px'
         node.style.top = clamp(((1 - v.y) * innerHeight) / 2 - 55, 65, innerHeight - 70) + 'px'
         node.hidden = false
         continue
@@ -699,6 +710,11 @@ export function sceneUI(el, act) {
     home,
     walk: (p) => players.get(p.id)?.userData.to.set(p.x, p.seat || 0, p.z),
     yaw: () => az,
+    pan(dx, dz) {
+      editTarget ??= aim.clone()
+      editTarget.x = clamp(editTarget.x + dx, -10, 10)
+      editTarget.z = clamp(editTarget.z + dz, -6, 10)
+    },
     mode: (n) => {
       home()
       mode = n

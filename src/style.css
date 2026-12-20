@@ -236,7 +236,13 @@ dialog.film>.head{background:#251d1a}
 #shelf{display:flex;flex-direction:row;align-items:center;gap:6px;top:28%;right:0;z-index:3}
 .arranging #hud aside{bottom:12px}
 .arranging #hud #shelf{font-size:13px;line-height:1.25;min-height:75px}
-.arranging:has(#panel:not([hidden])) #floatTools{visibility:hidden}
+@media(orientation:portrait) and (max-width:740px),(orientation:portrait) and (pointer:coarse){
+ .arranging:has(#panel:not([hidden])) #floatTools{visibility:hidden}
+}
+@media(orientation:landscape){
+ .arranging #panel{width:min(37vw,345px);left:auto}
+ .arranging:has(#panel:not([hidden])) #adjustItem{left:30%;width:min(57vw,350px)}
+}
 .arranging #hud #adjustItem{z-index:2}
 .arranging #hud .layoutTop{z-index:4}
 .arranging #hud #floatTools{z-index:1}
