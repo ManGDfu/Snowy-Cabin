@@ -308,7 +308,7 @@ export function sceneUI(el, act) {
       if (dest || point) act('drag', Object.assign(dest || point.clone(), { support: key, hit: point }))
     } else {
       az = pressed.az - dx * 0.006
-      elev = clamp(pressed.elev + dy * 0.006, -0.22, 0.78)
+      elev = clamp(pressed.elev + dy * 0.006, -0.82, 1.25)
     }
   }
   el.onpointerup = (e) => {
@@ -356,15 +356,19 @@ export function sceneUI(el, act) {
     const me = players.get(self)
     if (!me) return
     const here = me.position
-    aim.set(here.x, 1.45 + here.y, here.z - 1.55 * Math.cos(az))
-    aim.x -= 1.55 * Math.sin(az)
+    // Shorten the orbit as the camera approaches the ceiling.
+    const high = T.MathUtils.smoothstep(elev, 0.24, 1.25)
+    const ahead = 1.55 - high * 1.25
+    aim.set(here.x, 1.45 + here.y, here.z - ahead * Math.cos(az))
+    aim.x -= ahead * Math.sin(az)
     let r = mobile ? 7 : 9.6,
-      h = 3.12 + elev * 6
+      h = 3.12 + elev * (elev < 0 ? 5.8 : 4.5)
     if (focus) {
       aim.set(...focus)
       r = watch === 'treeEditor' ? (mobile ? 9.4 : innerHeight < 600 ? 9.2 : 8.4) : range
-      h = 0.85 + elev * 3
+      h = 0.85 + elev * (elev < 0 ? 2.5 : 4.2)
     }
+    r *= 1 - 0.8 * high
     if (mode) {
       aim.set(0, mode === 1 ? 0 : 4, 2)
       r = mode === 1 ? 9 : 28
@@ -378,7 +382,7 @@ export function sceneUI(el, act) {
     if (!mode) {
       eye.x = clamp(eye.x, -10.36, 10.36)
       eye.z = clamp(eye.z, -6.34, 10.34)
-      eye.y = clamp(eye.y, 1, 7.15)
+      eye.y = clamp(eye.y, 0.55, 7.15)
     }
     const ease = reduce || !camera.position.length() ? 1 : 1 - Math.exp(-dt * 7)
     look.lerp(aim, ease)

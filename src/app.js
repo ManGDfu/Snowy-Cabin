@@ -9,6 +9,9 @@ import {
   arrange,
   hang,
   upgrade,
+  openSeats,
+  foodInReach,
+  escapeSpot,
   free,
   path,
   radius,
@@ -318,7 +321,7 @@ function dismiss() {
   if (modal.classList.contains('film')) ui.home()
   modal.innerHTML = ''
 }
-function hide() {
+function hide(keepCamera = false) {
   if (view === 'chat' && voiceBusy) {
     stopVoice()
     voiceBusy = false
@@ -329,9 +332,10 @@ function hide() {
     route = []
   }
   if (
-    view === 'ritual' ||
-    view === 'look' ||
-    (view === 'decor' && findItem(selection)?.kind === 'light')
+    !keepCamera &&
+    ((view === 'ritual' && cakeCloseup) ||
+      view === 'look' ||
+      (view === 'decor' && findItem(selection)?.kind === 'light'))
   )
     ui.home()
   stopMic()
@@ -642,6 +646,13 @@ function sync(cmd = 'poll', extra = {}) {
       room.floor = d.floor
       link.version = d.version
       if (!guest()) save()
+    }
+    // Resolve simultaneous claims in the server's stable member order.
+    if (person.seat && people.slice(0, people.indexOf(person)).some((p) => p.seat && dist(p) < 0.72)) {
+      const furniture = findItem(person.seatId)
+      const other = furniture && openSeats(furniture, room.items, people)[0]
+      if (other) Object.assign(person, other)
+      else stand()
     }
     receiveChat(d)
     if (d.event && d.event.id !== lastEvent) {
@@ -968,18 +979,44 @@ function receive(e) {
     draw()
   }
 }
+const inReach = (item) => foodInReach(person, item, room.items)
 function ritual(i) {
-  hide()
-  chosenCake = i.id
-  i.off = false
+  if (!i) return
+  const nearby = inReach(i)
+  const repeatCloseup = view === 'ritual' && cakeCloseup && chosenCake === i.id
+  hide(nearby)
+  if (nearby) {
+    route = []
+    arrive = null
+    cakeCloseup = repeatCloseup
+    return startWish(i)
+  }
   const a = [2.24, 4.02, 1.38, 4.95][
     Math.max(
       0,
       people.findIndex((p) => p.id === person.id),
     )
   ]
-  go(i.x + Math.sin(a) * 1.85, i.z + Math.cos(a) * 1.85, () => pose('许愿', '🌟'))
-  ui.focus(i.id, [i.x, (i.y || 0) + 0.73 * i.s, i.z], 3.3 * i.s + 1.6)
+  go(i.x + Math.sin(a) * 1.85, i.z + Math.cos(a) * 1.85, () => {
+    const cake = findItem(i.id)
+    if (!cake || cake.stored) return
+    if (inReach(cake)) return startWish(cake, true)
+    go(cake.x, cake.z, () => {
+      const current = findItem(i.id)
+      if (!current || current.stored) return
+      if (!inReach(current)) return notice('这里够不到，试试换个位置')
+      startWish(current, true)
+    })
+  })
+}
+function startWish(i, closeup = false) {
+  chosenCake = i.id
+  i.off = false
+  pose('许愿', '🌟')
+  if (closeup) {
+    cakeCloseup = true
+    ui.focus(i.id, [i.x, (i.y || 0) + 0.73 * i.s, i.z], 3.3 * i.s + 1.6)
+  }
   side(
     'ritual',
     '围炉许愿',
@@ -992,7 +1029,6 @@ function ritual(i) {
   let timer
   b.onpointerdown = () => (timer = setTimeout(() => run('blow'), 850))
   b.onpointerleave = b.onpointercancel = b.onpointerup = () => clearTimeout(timer)
-  draw()
 }
 function finish(i, send = true) {
   if (!i || view !== 'ritual' || !$('#wish')) return
@@ -1265,6 +1301,7 @@ let route = [],
   lastEvent = '',
   mic,
   chosenCake = '',
+  cakeCloseup = false,
   undoStack = [],
   redoStack = []
 function checkpoint() {
@@ -1283,15 +1320,24 @@ function rewind(from, to) {
   refresh()
   decor()
 }
+function recoverPosition() {
+  const spot = escapeSpot(room.items, person)
+  if (!spot) return
+  Object.assign(person, spot)
+  ui.walk(person)
+}
 function stand() {
   if (person.seat) {
     Object.assign(person, person.before)
     person.seat = 0
+    delete person.seatId
+    recoverPosition()
     draw()
   }
 }
 function go(x, z, fn) {
   stand()
+  recoverPosition()
   route = path(room.items, person, x, z)
   arrive = fn
 }
@@ -1353,7 +1399,11 @@ function controls() {
     }
     if (e.code === 'KeyE') {
       const nearest = active().sort((a, b) => dist(a) - dist(b))[0]
-      if (nearest && dist(nearest) < 3) sceneAct(nearest.id)
+      if (
+        nearest &&
+        (['cake', 'cup', 'cookie'].includes(nearest.kind) ? inReach(nearest) : dist(nearest) < 3)
+      )
+        sceneAct(nearest.id)
     }
   }
   const held = (a, b) => +(keys.has(a) || keys.has(b))
@@ -1378,8 +1428,11 @@ function controls() {
       stand()
       const X = person.x + dx,
         Z = person.z + dz
-      if (free(room.items, X, person.z)) person.x = X
-      if (free(room.items, person.x, Z)) person.z = Z
+      const oldX = person.x,
+        oldZ = person.z
+      if (dx && free(room.items, X, person.z)) person.x = X
+      if (dz && free(room.items, person.x, Z)) person.z = Z
+      if (person.x === oldX && person.z === oldZ) recoverPosition()
       ui.walk(person)
     } else if (route.length) {
       const next = route[0],
@@ -1387,6 +1440,7 @@ function controls() {
       if (!free(room.items, next.x, next.z)) {
         route = []
         arrive = null
+        recoverPosition()
         return
       }
       const k = Math.min(1, speed / d)
@@ -1415,21 +1469,23 @@ function use(i) {
     return
   }
   if (k === 'chair' || k === 'stool') {
-    if (active().some((j) => j.parent === i.id && Math.abs(j.dx) < 0.54))
-      return notice('座位上有摆件，请先移开')
     if (person.seat) return stand()
-    const angle = i.r,
-      offset = k === 'chair' ? 0.31 : 0
-    go(i.x + Math.sin(angle) * 1.35 * i.s, i.z + Math.cos(angle) * 1.35 * i.s, () => {
-      if (dist(i) > 2.5 * i.s + 1) return notice('座位被挡住了')
-      if (people.some((p) => p.seat && Math.hypot(p.x - i.x, p.z - i.z) < 0.6))
-        return notice('这里已经有人啦')
+    const nearest = (item) => openSeats(item, room.items, people).sort((a, b) => dist(a) - dist(b))[0]
+    const target = nearest(i)
+    if (!target) return notice('没有空位啦')
+    const step = (k === 'chair' ? 0.53 : 0.48) * i.s + 0.53
+    go(target.x + Math.sin(i.r) * step, target.z + Math.cos(i.r) * step, () => {
+      const item = findItem(i.id)
+      if (!item || item.stored) return
+      const seat = nearest(item)
+      if (!seat) return notice('没有空位啦')
+      if (dist(seat) > 2.5 * item.s + 1) return notice('座位被挡住了')
       person.before = { x: person.x, z: person.z }
       Object.assign(person, {
-        x: i.x + Math.sin(angle) * offset,
-        z: i.z + Math.cos(angle) * offset,
-        angle,
-        seat: surfaces[k] * i.s,
+        ...seat,
+        angle: item.r,
+        seatId: item.id,
+        seat: surfaces[k] * item.s,
       })
       pose('休息', '☕')
     })
@@ -1448,13 +1504,13 @@ function use(i) {
   }
   if (k === 'cookie' || k === 'cup') {
     const consume = () => {
-      if (dist(i) > 2.6) return notice('这里够不到，试试换个位置')
+      if (!inReach(i)) return notice('这里够不到，试试换个位置')
       ui.pull(i.id)
       person.snack = k
       person.snackUntil = Date.now() + 2800
       draw()
     }
-    if (dist(i) <= 2.6) consume()
+    if (inReach(i)) consume()
     else go(i.x, i.z, consume)
     return
   }

@@ -146,13 +146,23 @@ blockquote{margin:1em 0;border-left:4px solid #d8ab72;padding-left:14px}
 dialog.film>.head{background:#251d1a}
 .head h2{min-width:0;overflow-wrap:anywhere}
 .head .round{flex:none}
-.row+.grid,.grid+.row,.row+.row,.row+.list,.grid+.grid{margin-top:12px}
+/* Space consecutive controls once, even when a button row wraps. */
+:is(#panel,#modal){--control-gap:12px}
+:is(#panel,#modal) > :is(input:not([type=range]),select,textarea,.preview){display:block}
+:is(#panel,#modal) > :is(.full,.list){display:flex;margin-block:0}
+:is(#panel,#modal) .row > .full{margin-top:0}
+:is(#panel,#modal) > :is(input,select,textarea,button,.row,.grid,.preview,#preview)
+  + :is(input,select,textarea,button,.row,.grid),
+:is(#panel,#modal) > :not(.head) + .full,
+#voicePreview:not(:empty) .row,
+#peers:not(:empty) .row{margin-top:var(--control-gap)}
 #modal .artboard .partX{position:absolute;z-index:1;translate:-50% -50%;background:#b4362b;color:white;border-radius:50%;height:27px;width:27px;min-height:0;padding:0;font:600 20px/1 system-ui;box-shadow:0 0 0 2px #fff}
 #modal .workspace{top:62px}
 #cut{touch-action:none}
 #modal .cropArea .row>*{white-space:nowrap}
 #landscape{left:max(10px,env(safe-area-inset-left));top:60px;border-radius:20px;min-height:30px;padding:5px 9px;font-size:11px}
 @media(max-width:740px),(pointer:coarse),(max-height:560px){
+ :is(#panel,#modal){--control-gap:8px}
  :root{font-size:13px}
  #landscape{display:flex}
  #landscape svg{width:14px;height:14px}

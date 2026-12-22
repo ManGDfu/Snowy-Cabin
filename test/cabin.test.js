@@ -93,7 +93,16 @@ test('双人共创期间的物品权限、离开保留、房主关门、旧邀�
   assert.ok((await request(visitor, 'join')).error)
 })
 
-import { attach, arrange, free, path, upgrade } from '../src/layout.js'
+import {
+  attach,
+  arrange,
+  openSeats,
+  foodInReach,
+  escapeSpot,
+  free,
+  path,
+  upgrade,
+} from '../src/layout.js'
 test('茶几承载摆件，旋转缩放后跟随，收起茶几后安全落地', () => {
   const p = { id: 'a', kind: 'table', x: 1, z: 0, s: 1, r: 0 },
     i = { kind: 'cup' }
@@ -142,5 +151,49 @@ test('配饰索引、调色和分类', () => {
   for (const [, kind, color] of designs) {
     assert.ok(colors[color])
     assert.ok(kind >= 0 && kind <= 3)
+  }
+})
+
+test('旋转沙发两人分坐，摆件只占一侧，圆凳仍是单座', () => {
+  const sofa = { id: 's', kind: 'chair', x: 2, z: 1, r: Math.PI / 2, s: 1 }
+  const seats = openSeats(sofa, [], [])
+  assert.equal(seats.length, 2)
+  const people = seats.map((p) => ({ ...p, seat: 0.8 }))
+  assert.deepEqual(openSeats(sofa, [], people.slice(0, 1)), [seats[1]])
+  assert.deepEqual(openSeats(sofa, [], people), [])
+  assert.deepEqual(openSeats(sofa, [{ kind: 'cup', s: 1, parent: 's', dx: 0.61 }], []), [seats[0]])
+  assert.equal(openSeats({ ...sofa, kind: 'stool' }, [], []).length, 1)
+})
+
+test('卡入沙发和灯之间可退到可行走的空地，正常位置不挪动', () => {
+  const items = [
+    { kind: 'chair', x: 0, z: 2, r: 0, s: 1 },
+    { kind: 'lamp', x: 2.5, z: 2, s: 1 },
+  ]
+  for (const p of [
+    { x: 1.9, z: 2 },
+    { x: 0, z: 2 },
+  ]) {
+    assert.ok(!free(items, p.x, p.z))
+    const spot = escapeSpot(items, p)
+    assert.ok(spot && free(items, spot.x, spot.z))
+    assert.equal(escapeSpot(items, spot), null)
+    assert.ok(path(items, spot, 4, 4).length)
+  }
+  assert.equal(escapeSpot(items, { x: 4, z: 4 }), null)
+})
+
+test('沙发两侧都能享用旋转长桌远端的食物，远处桌子仍需走近', () => {
+  const sofa = { kind: 'chair', id: 'sofa', x: 0, z: 0, r: Math.PI / 2, s: 1 }
+  const table = { kind: 'desk', id: 'desk', x: 3.6, z: 0, r: Math.PI / 2, s: 1 }
+  for (const seat of openSeats(sofa, [], [])) {
+    for (const kind of ['cookie', 'cup', 'cake']) {
+      const food = { kind }
+      attach(food, table, 4.07, seat.z > 0 ? -1.43 : 1.43)
+      assert.ok(!foodInReach(seat, food, [table]))
+      assert.ok(foodInReach({ ...seat, seat: 0.8 }, food, [table]))
+      assert.ok(!foodInReach({ ...seat, seat: 0.8 }, { ...food, x: 9 }, [{ ...table, x: 9 }]))
+      assert.ok(foodInReach(seat, { kind, x: 4, z: seat.z }, []))
+    }
   }
 })

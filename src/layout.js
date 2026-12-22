@@ -148,6 +148,72 @@ export function free(items, x, z, pad = 0.42, skip) {
   }
   return true
 }
+export function foodInReach(person, item, items) {
+  if (Math.hypot(person.x - item.x, person.z - item.z) <= 4.2) return true
+  if (!person.seat || !item.parent) return false
+  // Seated diners share the whole nearby tabletop, including its far corners.
+  const table = items.find((i) => i.id === item.parent && !i.stored)
+  if (!table) return false
+  const x = person.x - table.x,
+    z = person.z - table.z
+  if (table.kind === 'table') return Math.hypot(x, z) - radius(table) <= 3.2
+  if (table.kind !== 'desk') return false
+  const c = Math.cos(table.r),
+    s = Math.sin(table.r)
+  return (
+    Math.hypot(
+      Math.max(0, Math.abs(x * c - z * s) - 1.81 * table.s),
+      Math.max(0, Math.abs(x * s + z * c) - 0.8 * table.s),
+    ) <= 3.2
+  )
+}
+export function openSeats(item, items, people) {
+  const sofa = item.kind === 'chair'
+  const c = Math.cos(item.r),
+    s = Math.sin(item.r)
+  const front = sofa ? 0.31 : 0
+  return (sofa ? [-0.61, 0.61] : [0])
+    .filter(
+      (dx) =>
+        !items.some(
+          (j) =>
+            !j.stored && j.parent === item.id && Math.abs((j.dx || 0) - dx) * item.s < radius(j) + 0.38,
+        ),
+    )
+    .map((dx) => ({
+      x: item.x + (dx * c + front * s) * item.s,
+      z: item.z + (front * c - dx * s) * item.s,
+    }))
+    .filter((pos) => !people.some((p) => p.seat && Math.hypot(pos.x - p.x, pos.z - p.z) < 0.72))
+}
+
+// A moved obstacle can cover the player or leave an isolated sliver of floor.
+export function escapeSpot(items, p) {
+  const clear = (x, z) => free(items, x, z)
+  if (
+    clear(p.x, p.z) &&
+    [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ].some(
+      ([dx, dz]) => clear(p.x + dx * 0.16, p.z + dz * 0.16) && clear(p.x + dx * 0.32, p.z + dz * 0.32),
+    )
+  )
+    return null
+  for (let r = 0.16; r <= 28; r += 0.16) {
+    const count = Math.ceil((2 * Math.PI * r) / 0.2)
+    for (let j = 0; j < count; j++) {
+      const a = (2 * Math.PI * j) / count
+      const x = p.x + r * Math.cos(a),
+        z = p.z + r * Math.sin(a)
+      if (free(items, x, z, 0.76)) return { x, z }
+    }
+  }
+  return null
+}
+
 // Four-way breadth first search, ending at the nearest reachable cell.
 export function path(items, p, x, z) {
   const q = [{ x: p.x, z: p.z }],
